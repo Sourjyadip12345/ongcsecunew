@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ONGC Security Gate — POB Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0e14;--surf:#111720;--surf2:#182030;--bdr:#1e2d42;
+  --accent:#00c2ff;--green:#00e676;--red:#ff3d57;--yellow:#fbbf24;
+  --orange:#ff6b35;--text:#d4e8f7;--muted:#5a7a99;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,194,255,0.01) 2px,rgba(0,194,255,0.01) 4px);pointer-events:none;z-index:9999;}
+
+/* LOADING */
+#overlay{position:fixed;inset:0;background:rgba(10,14,20,0.95);z-index:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity 0.4s;}
+#overlay.gone{opacity:0;pointer-events:none;}
+.spin{width:52px;height:52px;border:3px solid var(--bdr);border-top-color:var(--accent);border-radius:50%;animation:rot 0.75s linear infinite;}
+@keyframes rot{to{transform:rotate(360deg);}}
+#overlayMsg{font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--accent);letter-spacing:2px;text-align:center;}
+#overlaySub{font-size:12px;color:var(--muted);}
+
+/* HEADER */
+header{background:linear-gradient(135deg,#0a1525,#0d1e35);border-bottom:2px solid var(--accent);padding:11px 18px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;box-shadow:0 4px 24px rgba(0,194,255,0.14);gap:10px;flex-wrap:wrap;}
+.logo-title{font-family:'Rajdhani',sans-serif;font-size:19px;font-weight:700;color:var(--accent);letter-spacing:2px;text-transform:uppercase;}
+.logo-sub{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:2px;margin-top:2px;}
+.hdr-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+
+/* BUTTONS */
+.btn{display:flex;align-items:center;gap:6px;border-radius:6px;padding:7px 13px;cursor:pointer;font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;transition:all 0.2s;white-space:nowrap;user-select:none;border:1.5px solid;}
+.btn:active{transform:scale(0.97);}
+.btn-accent{background:rgba(0,194,255,0.1);border-color:var(--accent);color:var(--accent);}
+.btn-accent:hover{background:rgba(0,194,255,0.22);}
+.btn-orange{background:rgba(255,107,53,0.1);border-color:var(--orange);color:var(--orange);}
+.btn-orange:hover{background:rgba(255,107,53,0.22);}
+.btn-green{background:rgba(0,230,118,0.1);border-color:var(--green);color:var(--green);}
+.btn-green:hover{background:rgba(0,230,118,0.2);}
+.btn-red{background:rgba(255,61,87,0.1);border-color:var(--red);color:var(--red);}
+.btn-red:hover{background:rgba(255,61,87,0.2);}
+.btn-sm{padding:5px 10px;font-size:11px;letter-spacing:1px;}
+.btn.busy{opacity:0.6;pointer-events:none;}
+.si{display:inline-block;font-size:15px;}
+.btn.spinning .si{animation:rot 0.7s linear infinite;}
+
+/* PILL */
+.pill{font-family:'Share Tech Mono',monospace;font-size:11px;padding:4px 10px;border-radius:20px;border:1px solid;letter-spacing:1px;white-space:nowrap;transition:all 0.3s;}
+.pill.idle{color:var(--muted);border-color:var(--bdr);}
+.pill.busy{color:var(--yellow);border-color:var(--yellow);background:rgba(251,191,36,0.08);}
+.pill.ok{color:var(--green);border-color:var(--green);background:rgba(0,230,118,0.08);}
+.pill.fail{color:var(--red);border-color:var(--red);background:rgba(255,61,87,0.08);}
+.pill.warn{color:var(--yellow);border-color:var(--yellow);background:rgba(251,191,36,0.08);}
+
+.clk{font-family:'Share Tech Mono',monospace;font-size:17px;color:var(--accent);text-align:right;}
+.clk-d{font-size:10px;color:var(--muted);text-align:right;margin-top:1px;}
+
+/* INFO BAR */
+.info-bar{background:var(--surf);border-bottom:1px solid var(--bdr);padding:5px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.info-l{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted);}
+.info-r{font-size:11px;color:var(--muted);font-style:italic;}
+
+/* NO-URL BANNER */
+.warn-banner{background:rgba(255,61,87,0.08);border:1px solid rgba(255,61,87,0.4);border-radius:8px;margin:12px 18px;padding:13px 16px;font-size:13px;color:#ffaaaa;line-height:1.8;display:none;}
+.warn-banner.show{display:block;}
+.warn-banner code{background:rgba(255,255,255,0.1);padding:2px 6px;border-radius:3px;font-family:'Share Tech Mono',monospace;font-size:11px;}
+
+/* POB BANNER */
+.pob-bar{background:linear-gradient(90deg,rgba(0,194,255,0.08),transparent);border-bottom:1px solid var(--bdr);padding:9px 18px;display:flex;align-items:center;gap:18px;overflow-x:auto;scrollbar-width:none;}
+.pob-bar::-webkit-scrollbar{display:none;}
+.pob-lbl{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:2px;white-space:nowrap;}
+.pob-box{display:flex;align-items:center;gap:8px;background:rgba(0,194,255,0.12);border:1.5px solid var(--accent);border-radius:6px;padding:5px 15px;}
+.pob-num{font-family:'Rajdhani',sans-serif;font-size:29px;font-weight:700;color:var(--accent);line-height:1;}
+.pob-sub{font-size:10px;color:var(--muted);letter-spacing:1px;}
+.chips{display:flex;gap:9px;flex-wrap:wrap;}
+.chip{display:flex;align-items:center;gap:5px;background:var(--surf);border:1px solid var(--bdr);border-radius:4px;padding:3px 9px;font-size:12px;white-space:nowrap;}
+.dot{width:7px;height:7px;border-radius:50%;}
+.chip-n{font-family:'Share Tech Mono',monospace;font-weight:600;font-size:14px;}
+
+/* TABS — includes "+" add-category tab */
+.tabs{background:var(--surf);border-bottom:1px solid var(--bdr);padding:0 18px;display:flex;gap:0;overflow-x:auto;scrollbar-width:none;}
+.tabs::-webkit-scrollbar{display:none;}
+.tab{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;padding:11px 15px 9px;border:none;background:transparent;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;transition:all 0.18s;white-space:nowrap;display:flex;align-items:center;gap:6px;}
+.tab:hover{color:var(--text);}
+.tab.active{border-bottom-color:var(--accent);}
+.tab-add{color:var(--orange);font-size:18px;padding:8px 14px 8px;}
+.tab-add:hover{color:var(--orange);background:rgba(255,107,53,0.08);}
+.tc{background:var(--bdr);border-radius:10px;padding:1px 6px;font-size:11px;font-family:'Share Tech Mono',monospace;}
+.tab.active .tc{background:rgba(0,194,255,0.2);color:var(--accent);}
+
+/* MAIN */
+.main{padding:15px 18px;}
+.sec{display:none;}.sec.active{display:block;}
+
+/* SECTION HEADER */
+.sec-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px;padding-bottom:9px;border-bottom:1px solid var(--bdr);gap:10px;flex-wrap:wrap;}
+.sec-title{display:flex;align-items:center;gap:9px;font-family:'Rajdhani',sans-serif;font-size:19px;font-weight:700;letter-spacing:2px;text-transform:uppercase;}
+.sec-dot{width:10px;height:10px;border-radius:50%;box-shadow:0 0 7px currentColor;}
+.sec-hdr-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.stats{display:flex;gap:9px;}
+.sb{text-align:center;background:var(--surf);border:1px solid var(--bdr);border-radius:6px;padding:5px 11px;min-width:54px;}
+.sn{font-family:'Share Tech Mono',monospace;font-size:19px;font-weight:600;line-height:1;}
+.sn.on{color:var(--green);}.sn.off{color:var(--red);}
+.sl{font-size:10px;color:var(--muted);letter-spacing:1.5px;margin-top:2px;}
+
+/* SEARCH */
+.srch{margin-bottom:13px;position:relative;}
+.srch input{width:100%;background:var(--surf2);border:1px solid var(--bdr);border-radius:6px;padding:9px 13px 9px 37px;color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;outline:none;transition:border-color 0.2s;}
+.srch input:focus{border-color:var(--accent);}
+.srch-ic{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;}
+
+/* GRID */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:9px;}
+
+/* CARDS */
+.card{background:var(--surf);border:1px solid var(--bdr);border-radius:8px;padding:11px 13px;display:flex;align-items:center;gap:11px;transition:all 0.15s;position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent;}
+.card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--red);transition:background 0.2s;}
+.card.on::before{background:var(--green);}
+.card:hover{border-color:rgba(0,194,255,0.25);box-shadow:0 3px 12px rgba(0,0,0,0.25);}
+
+/* clickable area of card (name + checkbox) */
+.card-check{display:flex;align-items:center;gap:11px;flex:1;min-width:0;cursor:pointer;user-select:none;}
+.card-check:active{opacity:0.8;}
+.cb{width:26px;height:26px;border-radius:5px;border:2px solid var(--bdr);display:flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--surf2);transition:all 0.15s;}
+.card.on .cb{background:var(--green);border-color:var(--green);}
+.ck{display:none;font-size:15px;color:#000;font-weight:800;}
+.card.on .ck{display:block;}
+.pi{flex:1;min-width:0;}
+.pn{font-weight:600;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;}
+.pm{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted);margin-top:2px;}
+
+/* badge + remove button area */
+.card-right{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.badge{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:700;letter-spacing:1.5px;padding:3px 9px;border-radius:3px;}
+.badge.on{background:rgba(0,230,118,0.12);color:var(--green);border:1px solid rgba(0,230,118,0.3);}
+.badge.off{background:rgba(255,61,87,0.10);color:var(--red);border:1px solid rgba(255,61,87,0.25);}
+.rm-btn{width:24px;height:24px;border-radius:5px;border:1px solid rgba(255,61,87,0.3);background:rgba(255,61,87,0.08);color:var(--red);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;transition:all 0.15s;flex-shrink:0;opacity:0;}
+.card:hover .rm-btn{opacity:1;}
+.rm-btn:hover{background:rgba(255,61,87,0.25);border-color:var(--red);}
+
+@keyframes pg{0%{box-shadow:0 0 0 0 rgba(0,230,118,0.45);}70%{box-shadow:0 0 0 9px rgba(0,230,118,0);}100%{box-shadow:0 0 0 0 rgba(0,230,118,0);}}
+.card.flash{animation:pg 0.55s ease-out;}
+
+/* ADD PERSON ROW */
+.add-person-row{display:flex;gap:8px;margin-bottom:13px;flex-wrap:wrap;}
+.add-person-row input{flex:1;min-width:120px;background:var(--surf2);border:1px solid var(--bdr);border-radius:6px;padding:8px 12px;color:var(--text);font-family:'Barlow',sans-serif;font-size:13px;outline:none;transition:border-color 0.2s;}
+.add-person-row input:focus{border-color:var(--accent);}
+.add-person-row input::placeholder{color:var(--muted);}
+
+/* MANAGE PANEL (modal-style drawer) */
+#mgPanel{position:fixed;inset:0;z-index:700;display:flex;align-items:flex-end;justify-content:center;}
+#mgPanel.hidden{display:none;}
+.mg-backdrop{position:absolute;inset:0;background:rgba(0,0,0,0.6);backdrop-filter:blur(2px);}
+.mg-drawer{position:relative;background:var(--surf);border:1px solid var(--bdr);border-radius:14px 14px 0 0;width:100%;max-width:560px;padding:22px 20px 30px;box-shadow:0 -8px 40px rgba(0,0,0,0.5);animation:slideUp 0.25s ease-out;}
+@keyframes slideUp{from{transform:translateY(60px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+.mg-title{font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;color:var(--accent);letter-spacing:2px;text-transform:uppercase;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;}
+.mg-close{cursor:pointer;color:var(--muted);font-size:20px;line-height:1;padding:2px 6px;border-radius:4px;transition:color 0.15s;}
+.mg-close:hover{color:var(--text);}
+.mg-section{margin-bottom:18px;}
+.mg-label{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;}
+.mg-row{display:flex;gap:8px;flex-wrap:wrap;}
+.mg-input{flex:1;min-width:130px;background:var(--surf2);border:1px solid var(--bdr);border-radius:6px;padding:9px 13px;color:var(--text);font-family:'Barlow',sans-serif;font-size:13px;outline:none;transition:border-color 0.2s;}
+.mg-input:focus{border-color:var(--accent);}
+.mg-input::placeholder{color:var(--muted);}
+.cat-list{display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto;}
+.cat-item{display:flex;align-items:center;justify-content:space-between;background:var(--surf2);border:1px solid var(--bdr);border-radius:6px;padding:9px 13px;}
+.cat-item-name{font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:600;letter-spacing:1px;display:flex;align-items:center;gap:8px;}
+.cat-dot-sm{width:8px;height:8px;border-radius:50%;}
+.cat-item-right{display:flex;align-items:center;gap:6px;}
+.cat-count{font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--muted);}
+
+/* TOAST */
+.toast{position:fixed;bottom:18px;right:18px;background:var(--surf2);border:1px solid var(--bdr);border-radius:8px;padding:10px 16px;font-size:13px;color:var(--text);box-shadow:0 8px 28px rgba(0,0,0,0.5);transform:translateY(90px);opacity:0;transition:all 0.28s cubic-bezier(0.34,1.56,0.64,1);z-index:1000;max-width:300px;display:flex;align-items:center;gap:9px;}
+.toast.show{transform:translateY(0);opacity:1;}
+.toast.in{border-left:3px solid var(--green);}
+.toast.out{border-left:3px solid var(--red);}
+
+.empty{text-align:center;padding:36px;color:var(--muted);font-size:13px;}
+::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-track{background:var(--bg);}::-webkit-scrollbar-thumb{background:var(--bdr);border-radius:3px;}
+
+/* CONFIRM DIALOG */
+#confirmDlg{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;}
+#confirmDlg.hidden{display:none;}
+.dlg-back{position:absolute;inset:0;background:rgba(0,0,0,0.7);}
+.dlg-box{position:relative;background:var(--surf);border:1px solid var(--bdr);border-radius:10px;padding:22px 22px 18px;width:90%;max-width:360px;box-shadow:0 8px 40px rgba(0,0,0,0.5);}
+.dlg-title{font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;color:var(--red);letter-spacing:1px;margin-bottom:10px;}
+.dlg-msg{font-size:14px;color:var(--text);line-height:1.5;margin-bottom:18px;}
+.dlg-btns{display:flex;gap:8px;justify-content:flex-end;}
+
+@media(max-width:580px){
+  header,.pob-bar,.main{padding-left:11px;padding-right:11px;}
+  .tabs{padding:0 6px;}
+  .logo-title{font-size:15px;}
+  .clk{font-size:14px;}
+  .grid{grid-template-columns:1fr;}
+  .stats{gap:5px;}
+  .sb{padding:4px 7px;min-width:47px;}
+  .btn{padding:6px 10px;font-size:11px;}
+  .rm-btn{opacity:1;}
+}
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="overlay">
+  <div class="spin"></div>
+  <div id="overlayMsg">LOADING FROM GOOGLE SHEETS…</div>
+  <div id="overlaySub">Fetching latest status for all personnel</div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div>
+    <div class="logo-title">⬡ ONGC Security Gate</div>
+    <div class="logo-sub">INSTALLATION — PERSONS ON BOARD TRACKER</div>
+  </div>
+  <div class="hdr-right">
+    <button class="btn btn-orange" onclick="openManage()">⚙ MANAGE</button>
+    <button class="btn btn-accent" id="syncBtn" onclick="syncNow()">
+      <span class="si" id="si">⟳</span> SYNC
+    </button>
+    <div class="pill idle" id="pill">⬤ IDLE</div>
+    <div>
+      <div class="clk" id="clk">--:--:--</div>
+      <div class="clk-d" id="clkd"></div>
+    </div>
+  </div>
+</header>
+
+<!-- INFO BAR -->
+<div class="info-bar">
+  <div class="info-l">🔄 Last synced: <span id="lastSync">Never</span></div>
+  <div class="info-r">Auto-refresh every 60 s · All devices stay in sync</div>
+</div>
+
+<!-- NO-URL WARNING -->
+<div class="warn-banner" id="warnBanner">
+  ⚠ <strong>Apps Script URL not set — offline demo mode.</strong><br>
+  Open this file in a text editor, find <code>const SCRIPT_URL = "PASTE_URL_HERE";</code> and replace with your deployed Apps Script URL.
+</div>
+
+<!-- POB BANNER -->
+<div class="pob-bar">
+  <div class="pob-lbl">Total POB</div>
+  <div class="pob-box">
+    <div class="pob-num" id="pobNum">0</div>
+    <div class="pob-sub">PERSONS<br>ON BOARD</div>
+  </div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<!-- TABS -->
+<div class="tabs" id="tabs"></div>
+
+<!-- SECTIONS -->
+<div class="main" id="main"></div>
+
+<!-- ── MANAGE PANEL ── -->
+<div id="mgPanel" class="hidden">
+  <div class="mg-backdrop" onclick="closeManage()"></div>
+  <div class="mg-drawer">
+    <div class="mg-title">
+      ⚙ Manage Personnel &amp; Categories
+      <span class="mg-close" onclick="closeManage()">✕</span>
+    </div>
+
+    <!-- ADD NEW CATEGORY -->
+    <div class="mg-section">
+      <div class="mg-label">➕ Add New Category</div>
+      <div class="mg-row">
+        <input class="mg-input" id="newCatName" placeholder="Category name (e.g. CISF, Apprentice…)" maxlength="40">
+        <button class="btn btn-green" onclick="doAddCategory()">ADD</button>
+      </div>
+    </div>
+
+    <!-- EXISTING CATEGORIES -->
+    <div class="mg-section">
+      <div class="mg-label">📋 All Categories</div>
+      <div class="cat-list" id="catList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── CONFIRM DIALOG ── -->
+<div id="confirmDlg" class="hidden">
+  <div class="dlg-back"></div>
+  <div class="dlg-box">
+    <div class="dlg-title" id="dlgTitle">Confirm</div>
+    <div class="dlg-msg" id="dlgMsg"></div>
+    <div class="dlg-btns">
+      <button class="btn btn-accent btn-sm" onclick="closeConfirm()">CANCEL</button>
+      <button class="btn btn-red btn-sm" id="dlgOk">CONFIRM</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ================================================================
+//  ▼▼  PASTE YOUR APPS SCRIPT WEB APP URL HERE  ▼▼
+// ================================================================
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxT_uGTczrR_euRYV2ZVfONF2-3Wjqkf7zR7rPmncn-R75DlXGEYuYpavOe23XDkAfa2w/exec";
+// ================================================================
+
+// ── CATEGORY PALETTE ─────────────────────────────────────────
+const PALETTE = [
+  "#00c2ff","#ff9800","#a78bfa","#f472b6","#34d399",
+  "#fbbf24","#60a5fa","#f87171","#4ade80","#e879f9",
+  "#fb923c","#38bdf8","#a3e635","#c084fc","#34d399"
+];
+let paletteIdx = 0;
+function nextColor(){ return PALETTE[paletteIdx++ % PALETTE.length]; }
+
+// ── BUILT-IN CATEGORIES (from your sheet) ────────────────────
+let CATS = [
+  {id:"ongc", name:"ONGC",          color:"#00c2ff", key:"ONGC",          custom:false},
+  {id:"hal",  name:"HAL",           color:"#ff9800", key:"Hal",           custom:false},
+  {id:"aap",  name:"AAP",           color:"#a78bfa", key:"AAP",           custom:false},
+  {id:"drv",  name:"Drivers",       color:"#f472b6", key:"Drivers",       custom:false},
+  {id:"upk",  name:"Up-keeping",    color:"#34d399", key:"Up-keeping",    custom:false},
+  {id:"hsk",  name:"House-keeping", color:"#fbbf24", key:"House-keeping", custom:false},
+  {id:"can",  name:"Canteen",       color:"#60a5fa", key:"Canteen",       custom:false},
+];
+paletteIdx = 7; // start palette after built-in colors
+
+// ── SEED DATA (from your sheet today) ────────────────────────
+const SEED = {
+  "ONGC":[
+    {name:"Sushant Rajput",mobile:"7710091793",status:"off"},
+    {name:"R K Patel",mobile:"9930719360",status:"off"},
+    {name:"Hitarth Savant",mobile:"9428519104",status:"on"},
+    {name:"SI Prajapati",mobile:"9428518285",status:"off"},
+    {name:"Nitesh Kumar Mishra",mobile:"9427504350",status:"on"},
+    {name:"Lokesh Kumar Khobragade",mobile:"9427504516",status:"on"},
+    {name:"Hrishikesh Shyam",mobile:"8638291399",status:"off"},
+    {name:"Gunjan Jyoti Bhuyan",mobile:"8331998747",status:"on"},
+    {name:"Sourjyadip Das",mobile:"8910783567",status:"on"},
+    {name:"Dhaval A. Patel",mobile:"9662688321",status:"off"},
+    {name:"Kushal Das",mobile:"7685988351",status:"on"},
+    {name:"Bikash Pathori",mobile:"9435743446",status:"off"},
+    {name:"Achyut Krishna Gogoi",mobile:"9435992534",status:"off"},
+    {name:"Arnav Bhuyan",mobile:"9531106414",status:"off"},
+    {name:"Prasanta kumar barman",mobile:"7099022336",status:"on"},
+    {name:"Dilip Hazarika",mobile:"9435992068",status:"off"},
+    {name:"Dipanka Saikia",mobile:"9435992510",status:"off"},
+    {name:"Bidinthai Basumatary",mobile:"8638124647",status:"off"},
+    {name:"Dipu Moni Borah",mobile:"9706734104",status:"on"},
+    {name:"Aboni Chetia",mobile:"7099050490",status:"off"},
+    {name:"Kamal Bhowmick",mobile:"6901261745",status:"off"},
+    {name:"Rakesh Baruah",mobile:"8638440876",status:"off"},
+    {name:"Sourav Jyoti Das",mobile:"7099013894",status:"off"},
+    {name:"Deepak R Bansi",mobile:"7506723369",status:"off"},
+    {name:"Kishor B. Sonavane",mobile:"9428518410",status:"off"},
+    {name:"Gyandeep Tamang",mobile:"7099013603",status:"off"},
+    {name:"Champu Kumar Das",mobile:"7011013443",status:"off"},
+    {name:"Bidyut Jyoti Borah",mobile:"9854362440",status:"off"},
+    {name:"Bitupan Phukan",mobile:"7099017902",status:"off"},
+  ],
+  "Hal":[
+    {name:"AMBRESH KUMAR",mobile:"7710091793",status:"on"},
+    {name:"CHITTARANJAN BISWAL",mobile:"9930719360",status:"off"},
+    {name:"bhaskar buragahain",mobile:"9428519104",status:"on"},
+    {name:"SANJIB DAS",mobile:"9428518285",status:"off"},
+    {name:"PROTAP SIJALI",mobile:"9427504350",status:"off"},
+    {name:"UPENDRA KUMAR MISRA",mobile:"9427504516",status:"off"},
+    {name:"RAJIB MORANG",mobile:"8638291399",status:"off"},
+    {name:"SHIVA PRASAD SAHOO",mobile:"8331998747",status:"off"},
+    {name:"RAHUL NEOG",mobile:"8910783567",status:"on"},
+    {name:"NAGENDRA YADAV",mobile:"9662688321",status:"off"},
+    {name:"AJAY CHETRY",mobile:"7685988351",status:"off"},
+    {name:"BIMAL KISKU",mobile:"9435743446",status:"off"},
+    {name:"CHINNA SHYAM",mobile:"9435992534",status:"off"},
+    {name:"ROBIN HASDA",mobile:"9531106414",status:"off"},
+    {name:"PRAKASH TOPPO",mobile:"7099022336",status:"off"},
+    {name:"TARANI BASUMATARY",mobile:"9435992068",status:"on"},
+    {name:"PREM TOPPO",mobile:"9435992510",status:"off"},
+    {name:"Debo Protim Saikia",mobile:"8638124647",status:"on"},
+    {name:"Ajit Xalxo",mobile:"",status:"on"},
+    {name:"Buha Boro",mobile:"",status:"on"},
+  ],
+  "AAP":[
+    {name:"Kalpajyoti sonowal",mobile:"",status:"on"},
+    {name:"Tridip Sonoiawal",mobile:"",status:"off"},
+    {name:"Prabin Moran",mobile:"",status:"off"},
+    {name:"Amit Dhan",mobile:"",status:"off"},
+    {name:"Abinash Basumatary",mobile:"",status:"off"},
+    {name:"Jonok Nath",mobile:"",status:"on"},
+    {name:"Shiv Kumar Goswami",mobile:"",status:"on"},
+    {name:"G Medhi",mobile:"",status:"off"},
+  ],
+  "Drivers":[
+    {name:"B Basumatary",mobile:"",status:"off"},
+    {name:"Kapil",mobile:"",status:"on"},
+    {name:"Loki",mobile:"",status:"on"},
+    {name:"Nath",mobile:"",status:"off"},
+    {name:"Dipen",mobile:"",status:"off"},
+    {name:"Pyne",mobile:"",status:"on"},
+    {name:"Ali",mobile:"",status:"off"},
+  ],
+  "Up-keeping":[
+    {name:"DOMNICK BARLA",mobile:"",status:"on"},
+    {name:"BHARAT CHETRY",mobile:"",status:"on"},
+    {name:"Liton Haldar",mobile:"",status:"on"},
+  ],
+  "House-keeping":[
+    {name:"Rafel Minj",mobile:"",status:"on"},
+    {name:"Bijoy Karmakar",mobile:"",status:"on"},
+  ],
+  "Canteen":[
+    {name:"Gagan Kurmi",mobile:"",status:"on"},
+    {name:"Pradhan",mobile:"",status:"on"},
+    {name:"Gokul",mobile:"",status:"on"},
+    {name:"Thapa",mobile:"",status:"on"},
+    {name:"Juna",mobile:"",status:"off"},
+  ],
+};
+
+// ── STATE ────────────────────────────────────────────────────
+let S = {};
+CATS.forEach(c => {
+  S[c.id] = (SEED[c.key]||[]).map((p,i) => ({
+    id:`${c.id}_${i}`, name:p.name, mobile:p.mobile, status:p.status
+  }));
+});
+
+// ── UTILS ────────────────────────────────────────────────────
+const configured = () => SCRIPT_URL && SCRIPT_URL !== "PASTE_URL_HERE";
+const onCount    = id  => S[id].filter(p=>p.status==="on").length;
+const totalPOB   = ()  => CATS.reduce((s,c)=>s+onCount(c.id),0);
+const pobCounts  = ()  => { const m={}; CATS.forEach(c=>{ m[c.key.toLowerCase()]=onCount(c.id); }); return m; };
+const genId      = k   => k.toLowerCase().replace(/[^a-z0-9]/g,"_")+"_"+Date.now();
+
+// ── PILL ────────────────────────────────────────────────────
+function pill(type,msg){ const e=document.getElementById("pill"); e.className="pill "+type; e.textContent=msg; }
+
+// ── CLOCK ────────────────────────────────────────────────────
+(function tick(){
+  const n=new Date();
+  document.getElementById("clk").textContent  = n.toLocaleTimeString("en-IN",{hour12:false});
+  document.getElementById("clkd").textContent = n.toLocaleDateString("en-IN",{weekday:"short",day:"2-digit",month:"short",year:"numeric"});
+  setTimeout(tick,1000);
+})();
+
+// ── BUSY STATE ───────────────────────────────────────────────
+let busy=false;
+function setBusy(on){
+  busy=on;
+  document.getElementById("syncBtn").classList.toggle("spinning",on);
+  document.getElementById("syncBtn").classList.toggle("busy",on);
+}
+
+// ── API CALL ─────────────────────────────────────────────────
+async function api(payload){
+  const res = await fetch(SCRIPT_URL,{
+    method:"POST",
+    headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify(payload)
+  });
+  const json = await res.json();
+  if(json.error) throw new Error(json.error);
+  return json;
+}
+
+// ── LOAD FROM SHEETS ─────────────────────────────────────────
+async function loadFromSheets(showOverlay){
+  if(!configured()){
+    document.getElementById("warnBanner").classList.add("show");
+    document.getElementById("overlay").classList.add("gone");
+    pill("warn","⚠ OFFLINE");
+    render(); return;
+  }
+  if(busy) return;
+  setBusy(true);
+  if(showOverlay) document.getElementById("overlay").classList.remove("gone");
+  pill("busy","↓ LOADING…");
+  try{
+    const data = await (await fetch(SCRIPT_URL+"?action=getAll&cb="+Date.now(),{redirect:"follow"})).json();
+
+    // Merge known categories
+    CATS.forEach(c=>{
+      const rows = data[c.key]||[];
+      S[c.id].forEach(p=>{
+        const hit=rows.find(r=>r.name.trim().toLowerCase()===p.name.trim().toLowerCase());
+        if(hit) p.status=hit.status;
+      });
+    });
+
+    // Detect new categories from sheet not in CATS
+    Object.keys(data).forEach(key=>{
+      const exists = CATS.find(c=>c.key.toLowerCase()===key.toLowerCase());
+      if(!exists && data[key].length>0){
+        const newCat = { id:genId(key), name:key, color:nextColor(), key:key, custom:true };
+        CATS.push(newCat);
+        S[newCat.id] = data[key].map((p,i)=>({
+          id:`${newCat.id}_${i}`, name:p.name, mobile:p.mobile, status:p.status
+        }));
+      }
+    });
+
+    stamp();
+    pill("ok","✓ LOADED");
+    setTimeout(()=>pill("idle","⬤ READY"),3000);
+  }catch(err){
+    console.error(err);
+    pill("fail","✗ LOAD FAILED");
+    toast("Could not reach Google Sheets — check URL",false);
+  }finally{
+    setBusy(false);
+    document.getElementById("overlay").classList.add("gone");
+    render();
+  }
+}
+
+async function syncNow(){
+  toast("Syncing from Google Sheets…",true);
+  await loadFromSheets(false);
+}
+
+function stamp(){
+  document.getElementById("lastSync").textContent=new Date().toLocaleTimeString("en-IN",{hour12:false});
+}
+
+setInterval(()=>{ if(!busy&&configured()) loadFromSheets(false); },60000);
+
+// ── TOGGLE STATUS ────────────────────────────────────────────
+function toggle(pid,cid){
+  if(busy) return;
+  const cat=CATS.find(c=>c.id===cid);
+  const p=S[cid].find(x=>x.id===pid);
+  p.status=p.status==="on"?"off":"on";
+  const on=p.status==="on";
+  const card=document.getElementById("c_"+pid);
+  if(card){
+    card.classList.toggle("on",on);
+    card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+    const b=document.getElementById("b_"+pid);
+    if(b){b.textContent=on?"ON":"OFF"; b.className="badge "+(on?"on":"off");}
+  }
+  updateSec(cid); renderPOB(); renderTabs();
+  toast(p.name+" — "+cat.name,on);
+  if(configured()) api({action:"toggle",name:p.name,status:p.status,pobCounts:pobCounts()})
+    .then(()=>{stamp();pill("ok","✓ SAVED");setTimeout(()=>pill("idle","⬤ READY"),2500);})
+    .catch(()=>{pill("fail","✗ SAVE FAILED");toast("Save failed — tap Sync",false);});
+}
+
+// ── ADD PERSON ───────────────────────────────────────────────
+async function doAddPerson(cid){
+  const nameEl  = document.getElementById("np_name_"+cid);
+  const mobEl   = document.getElementById("np_mob_"+cid);
+  const name    = nameEl.value.trim();
+  const mobile  = mobEl.value.trim();
+  if(!name){ nameEl.focus(); toast("Enter a name",false); return; }
+
+  const cat  = CATS.find(c=>c.id===cid);
+  const newP = { id:`${cid}_${Date.now()}`, name, mobile, status:"off" };
+  S[cid].push(newP);
+  nameEl.value=""; mobEl.value="";
+  renderSec(cat);
+  updateSec(cid); renderPOB(); renderTabs();
+  toast(name+" added to "+cat.name,true);
+
+  if(configured()){
+    pill("busy","↑ SAVING…");
+    try{
+      await api({action:"addPerson", category:cat.key, name, mobile});
+      stamp(); pill("ok","✓ SAVED"); setTimeout(()=>pill("idle","⬤ READY"),2500);
+    }catch(e){ pill("fail","✗ SAVE FAILED"); toast("Save failed",false); }
+  }
+}
+
+// ── REMOVE PERSON ────────────────────────────────────────────
+function doRemovePerson(pid,cid){
+  const cat = CATS.find(c=>c.id===cid);
+  const p   = S[cid].find(x=>x.id===pid);
+  confirm_(`Remove <strong>${p.name}</strong> from ${cat.name}?`,
+    "Remove Person", async()=>{
+      S[cid] = S[cid].filter(x=>x.id!==pid);
+      renderSec(cat); updateSec(cid); renderPOB(); renderTabs();
+      toast(p.name+" removed",false);
+      if(configured()){
+        pill("busy","↑ SAVING…");
+        try{ await api({action:"removePerson",name:p.name,category:cat.key}); stamp(); pill("ok","✓ SAVED"); setTimeout(()=>pill("idle","⬤ READY"),2500); }
+        catch(e){ pill("fail","✗ SAVE FAILED"); }
+      }
+    });
+}
+
+// ── ADD CATEGORY ─────────────────────────────────────────────
+async function doAddCategory(){
+  const el  = document.getElementById("newCatName");
+  const name = el.value.trim();
+  if(!name){ el.focus(); toast("Enter a category name",false); return; }
+  if(CATS.find(c=>c.key.toLowerCase()===name.toLowerCase())){ toast("Category already exists",false); return; }
+
+  const newCat = { id:genId(name), name, color:nextColor(), key:name, custom:true };
+  CATS.push(newCat);
+  S[newCat.id] = [];
+  el.value="";
+  render(); renderCatList(); switchTab(newCat.id);
+  toast(name+" category added ✓",true);
+
+  if(configured()){
+    pill("busy","↑ SAVING…");
+    try{ await api({action:"addCategory",category:name}); stamp(); pill("ok","✓ SAVED"); setTimeout(()=>pill("idle","⬤ READY"),2500); }
+    catch(e){ pill("fail","✗ SAVE FAILED"); toast("Sheet save failed",false); }
+  }
+}
+
+// ── REMOVE CATEGORY ──────────────────────────────────────────
+function doRemoveCategory(cid){
+  const cat=CATS.find(c=>c.id===cid);
+  confirm_(`Delete category <strong>${cat.name}</strong> and all its ${S[cid].length} personnel?<br><span style="color:var(--red);font-size:12px">This will also remove them from the Google Sheet.</span>`,
+    "Delete Category", async()=>{
+      CATS = CATS.filter(c=>c.id!==cid);
+      delete S[cid];
+      if(activeTab===cid) activeTab=CATS[0]?.id||"";
+      render(); renderCatList();
+      toast(cat.name+" deleted",false);
+      if(configured()){
+        pill("busy","↑ SAVING…");
+        try{ await api({action:"removeCategory",category:cat.key}); stamp(); pill("ok","✓ SAVED"); setTimeout(()=>pill("idle","⬤ READY"),2500); }
+        catch(e){ pill("fail","✗ SAVE FAILED"); }
+      }
+    });
+}
+
+// ── CONFIRM DIALOG ───────────────────────────────────────────
+function confirm_(msg, title, cb){
+  document.getElementById("dlgTitle").textContent = title||"Confirm";
+  document.getElementById("dlgMsg").innerHTML = msg;
+  document.getElementById("dlgOk").onclick = ()=>{ closeConfirm(); cb(); };
+  document.getElementById("confirmDlg").classList.remove("hidden");
+}
+function closeConfirm(){ document.getElementById("confirmDlg").classList.add("hidden"); }
+
+// ── MANAGE PANEL ─────────────────────────────────────────────
+function openManage(){ renderCatList(); document.getElementById("mgPanel").classList.remove("hidden"); }
+function closeManage(){ document.getElementById("mgPanel").classList.add("hidden"); }
+
+function renderCatList(){
+  document.getElementById("catList").innerHTML = CATS.map(c=>`
+    <div class="cat-item">
+      <div class="cat-item-name">
+        <div class="cat-dot-sm" style="background:${c.color}"></div>
+        ${c.name}
+      </div>
+      <div class="cat-item-right">
+        <span class="cat-count">${S[c.id].length} persons · ${onCount(c.id)} on</span>
+        <button class="btn btn-red btn-sm" onclick="doRemoveCategory('${c.id}')">✕ DELETE</button>
+      </div>
+    </div>`).join("");
+}
+
+// ── RENDER ───────────────────────────────────────────────────
+let activeTab = CATS[0].id;
+
+function render(){ renderSecs(); renderTabs(); renderPOB(); }
+
+function renderPOB(){
+  document.getElementById("pobNum").textContent = totalPOB();
+  document.getElementById("chips").innerHTML = CATS.map(c=>`
+    <div class="chip">
+      <div class="dot" style="background:${c.color}"></div>
+      <span style="color:var(--muted);font-size:11px">${c.name}</span>
+      <span class="chip-n" style="color:${c.color}">${onCount(c.id)}</span>
+    </div>`).join("");
+}
+
+function renderTabs(){
+  document.getElementById("tabs").innerHTML = CATS.map(c=>`
+    <button class="tab ${c.id===activeTab?"active":""}"
+      onclick="switchTab('${c.id}')"
+      style="${c.id===activeTab?`color:${c.color};border-bottom-color:${c.color}`:""}">
+      ${c.name}<span class="tc">${onCount(c.id)}</span>
+    </button>`).join("")
+    + `<button class="tab tab-add" onclick="openManage()" title="Manage categories">⊕</button>`;
+}
+
+function switchTab(id){
+  activeTab=id;
+  document.querySelectorAll(".sec").forEach(e=>e.classList.remove("active"));
+  document.getElementById("s_"+id)?.classList.add("active");
+  renderTabs();
+  const inp=document.querySelector("#s_"+id+" .srch input");
+  if(inp){ inp.value=""; filter("",id); }
+}
+
+function renderSecs(){
+  document.getElementById("main").innerHTML = CATS.map(c=> secHTML(c)).join("");
+}
+
+function renderSec(cat){
+  const old = document.getElementById("s_"+cat.id);
+  if(old){ old.outerHTML = secHTML(cat); }
+}
+
+function secHTML(c){
+  return `<div class="sec ${c.id===activeTab?"active":""}" id="s_${c.id}">
+    <div class="sec-hdr">
+      <div class="sec-title" style="color:${c.color}">
+        <div class="sec-dot" style="background:${c.color};color:${c.color}"></div>${c.name}
+      </div>
+      <div class="sec-hdr-right">
+        <div class="stats">
+          <div class="sb"><div class="sn on" id="on_${c.id}">${onCount(c.id)}</div><div class="sl">ON</div></div>
+          <div class="sb"><div class="sn off" id="off_${c.id}">${S[c.id].length-onCount(c.id)}</div><div class="sl">OFF</div></div>
+          <div class="sb"><div class="sn" style="color:var(--muted)">${S[c.id].length}</div><div class="sl">TOTAL</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADD PERSON ROW -->
+    <div class="add-person-row">
+      <input id="np_name_${c.id}" placeholder="New person name…" maxlength="60"
+        onkeydown="if(event.key==='Enter') doAddPerson('${c.id}')">
+      <input id="np_mob_${c.id}" placeholder="Mobile (optional)"  maxlength="15" style="max-width:160px"
+        onkeydown="if(event.key==='Enter') doAddPerson('${c.id}')">
+      <button class="btn btn-green btn-sm" onclick="doAddPerson('${c.id}')">➕ ADD</button>
+    </div>
+
+    <!-- SEARCH -->
+    <div class="srch">
+      <span class="srch-ic">🔍</span>
+      <input type="text" placeholder="Search name or mobile…" oninput="filter(this.value,'${c.id}')">
+    </div>
+
+    <!-- GRID -->
+    <div class="grid" id="g_${c.id}">
+      ${S[c.id].map(p=>cardHTML(p,c)).join("")}
+    </div>
+  </div>`;
+}
+
+function cardHTML(p,c){
+  const on=p.status==="on";
+  return `<div class="card ${on?"on":""}" id="c_${p.id}">
+    <div class="card-check" onclick="toggle('${p.id}','${c.id}')">
+      <div class="cb"><span class="ck">✓</span></div>
+      <div class="pi">
+        <div class="pn">${p.name}</div>
+        <div class="pm">${p.mobile?"📱 "+p.mobile:"—"}</div>
+      </div>
+    </div>
+    <div class="card-right">
+      <div class="badge ${on?"on":"off"}" id="b_${p.id}">${on?"ON":"OFF"}</div>
+      <button class="rm-btn" onclick="doRemovePerson('${p.id}','${c.id}')" title="Remove ${p.name}">✕</button>
+    </div>
+  </div>`;
+}
+
+function updateSec(cid){
+  const on=onCount(cid);
+  const e1=document.getElementById("on_"+cid);
+  const e2=document.getElementById("off_"+cid);
+  if(e1) e1.textContent=on;
+  if(e2) e2.textContent=S[cid].length-on;
+}
+
+function filter(q,cid){
+  const c=CATS.find(x=>x.id===cid);
+  const ql=q.toLowerCase().trim();
+  const list=ql?S[cid].filter(p=>p.name.toLowerCase().includes(ql)||p.mobile.includes(ql)):S[cid];
+  const g=document.getElementById("g_"+cid);
+  if(g) g.innerHTML=list.length?list.map(p=>cardHTML(p,c)).join(""):`<div class="empty">No results found.</div>`;
+}
+
+// ── TOAST ────────────────────────────────────────────────────
+let tt;
+function toast(msg,ok){
+  const el=document.getElementById("toast");
+  el.className="toast "+(ok?"in":"out");
+  el.innerHTML=`<span style="font-size:18px">${ok?"✅":"⚠"}</span><div style="font-size:13px">${msg}</div>`;
+  el.classList.add("show"); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove("show"),3000);
+}
+
+// ── INIT ─────────────────────────────────────────────────────
+loadFromSheets(true);
+</script>
+</body>
+</html>
